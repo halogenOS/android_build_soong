@@ -32,6 +32,13 @@ func init() {
 type PackageFilesInfo struct {
 	License             LicenseInfo
 	DefaultPublicSource *PublicSourceInfo
+	// The default_public_source_dirs of the package, nil when it sets none.
+	DefaultPublicSourceDirs []string
+}
+
+// covers reports whether the default public source covers the file at path in the package.
+func (i PackageFilesInfo) covers(path string) bool {
+	return defaultPublicSourceDirsCover(i.DefaultPublicSourceDirs, path)
 }
 
 var PackageFilesInfoProvider = blueprint.NewProvider[PackageFilesInfo]()
@@ -62,6 +69,8 @@ type packageFilesMetadata struct {
 	// files that build_license_metadata reads with it, nil when the package names none.
 	publicSource       Path
 	publicSourceInputs Paths
+	// The default_public_source_dirs of the package, nil when it sets none.
+	publicSourceDirs []string
 }
 
 // declaredPublicSourceFile is what a public_source_file module of the product declares for its file
@@ -125,8 +134,8 @@ func (s *copiedFilesSingleton) GenerateBuildActions(ctx SingletonContext) {
 			metadata.license = &pkg.License
 		}
 
-		if _, declared := declaredFiles[file.String()]; !declared && pkg.DefaultPublicSource != nil {
-			path, _ := pathInPackage(packageDir, file.String())
+		path, _ := pathInPackage(packageDir, file.String())
+		if _, declared := declaredFiles[file.String()]; !declared && pkg.DefaultPublicSource != nil && pkg.covers(path) {
 			message := PathForOutput(ctx, "copied_files_public_sources", file.String()+".pb")
 			metadata.publicSource = message
 			metadata.publicSourceInputs = writePublicSourceMessage(ctx, message, *pkg.DefaultPublicSource, nil)
@@ -160,6 +169,7 @@ func (s *copiedFilesSingleton) GenerateBuildActions(ctx SingletonContext) {
 			message := PathForOutput(ctx, "package_public_sources", dir+".pb")
 			metadata.publicSource = message
 			metadata.publicSourceInputs = writePublicSourceMessage(ctx, message, *pkg.DefaultPublicSource, nil)
+			metadata.publicSourceDirs = pkg.DefaultPublicSourceDirs
 		}
 		s.packages = append(s.packages, metadata)
 	}
@@ -204,6 +214,7 @@ func (s *copiedFilesSingleton) MakeVars(ctx MakeVarsContext) {
 		}
 		if pkg.publicSource != nil {
 			writePublicSourceMakeVars(ctx, prefix, pkg.publicSource, pkg.publicSourceInputs)
+			ctx.StrictRaw(prefix+"PUBLIC_SOURCE_DIRS", strings.Join(pkg.publicSourceDirs, " "))
 		}
 	}
 	ctx.StrictRaw("PACKAGE_FILES_DIRS", strings.Join(dirs, " "))

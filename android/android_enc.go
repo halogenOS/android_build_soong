@@ -4158,12 +4158,27 @@ func (r PackageFilesInfo) Encode(ctx gobtools.EncContext, buf *bytes.Buffer) err
 			return err
 		}
 	}
+
+	if r.DefaultPublicSourceDirs == nil {
+		if err = gobtools.EncodeInt(buf, -1); err != nil {
+			return err
+		}
+	} else {
+		if err = gobtools.EncodeInt(buf, len(r.DefaultPublicSourceDirs)); err != nil {
+			return err
+		}
+		for val2 := 0; val2 < len(r.DefaultPublicSourceDirs); val2++ {
+			if err = gobtools.EncodeString(buf, r.DefaultPublicSourceDirs[val2]); err != nil {
+				return err
+			}
+		}
+	}
 	return err
 }
 
 func (r PackageFilesInfo) CustomHash(hasher *proptools.Hasher) error {
 	hasher.WriteString(":android.PackageFilesInfo")
-	hasher.WriteInt(2)
+	hasher.WriteInt(3)
 	if err := r.License.CustomHash(hasher); err != nil {
 		return err
 	}
@@ -4181,6 +4196,12 @@ func (r PackageFilesInfo) CustomHash(hasher *proptools.Hasher) error {
 		if err := proptools.HashReference(hasher, uintptr(unsafe.Pointer(r.DefaultPublicSource)), val2); err != nil {
 			return err
 		}
+	}
+	hasher.WriteString(":.[]string")
+	hasher.WriteInt(len(r.DefaultPublicSourceDirs))
+	for val3 := 0; val3 < len(r.DefaultPublicSourceDirs); val3++ {
+		hasher.WriteString(":.string")
+		hasher.WriteString(r.DefaultPublicSourceDirs[val3])
 	}
 	return nil
 }
@@ -4202,6 +4223,21 @@ func (r *PackageFilesInfo) Decode(ctx gobtools.EncContext, buf *bytes.Reader) er
 			return err
 		}
 		r.DefaultPublicSource = &val2
+	}
+
+	var val6 int
+	err = gobtools.DecodeInt(buf, &val6)
+	if err != nil {
+		return err
+	}
+	if val6 != -1 {
+		r.DefaultPublicSourceDirs = make([]string, val6)
+		for val7 := 0; val7 < int(val6); val7++ {
+			err = gobtools.DecodeString(buf, &r.DefaultPublicSourceDirs[val7])
+			if err != nil {
+				return err
+			}
+		}
 	}
 
 	return err

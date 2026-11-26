@@ -15,6 +15,11 @@
 package android
 
 import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode"
+
 	"github.com/google/blueprint"
 	"github.com/google/blueprint/proptools"
 )
@@ -52,6 +57,42 @@ type packagePublicSourceProperties struct {
 	// Specifies the public source of the prebuilt files in this package, and in the directories
 	// below it that have no package of their own, that do not name one themselves.
 	Default_public_source *string
+	// Limits the default_public_source to the files in these directories of the package, relative to
+	// the package, such as "proprietary". The default_public_source covers every file of the package
+	// when not set.
+	Default_public_source_dirs []string
+}
+
+// covers reports whether the default_public_source covers the file at path in the package.
+func (p packagePublicSourceProperties) covers(path string) bool {
+	return defaultPublicSourceDirsCover(p.Default_public_source_dirs, path)
+}
+
+// defaultPublicSourceDirsCover reports whether the default_public_source_dirs dirs cover the file at
+// path in the package, which all of them do when dirs is nil.
+func defaultPublicSourceDirsCover(dirs []string, path string) bool {
+	return dirs == nil || slices.ContainsFunc(dirs, func(dir string) bool {
+		return strings.HasPrefix(path, dir+"/")
+	})
+}
+
+// checkDirs reports the default_public_source_dirs that name no directory below the package.
+func (p packagePublicSourceProperties) checkDirs(ctx blueprint.ModuleContext) {
+	if p.Default_public_source_dirs != nil && p.Default_public_source == nil {
+		ctx.PropertyErrorf("default_public_source_dirs", "needs default_public_source")
+	}
+	if p.Default_public_source_dirs != nil && len(p.Default_public_source_dirs) == 0 {
+		ctx.PropertyErrorf("default_public_source_dirs", "lists no directory; leave it out to cover the whole package")
+	}
+	for _, dir := range p.Default_public_source_dirs {
+		if !filepath.IsLocal(dir) || dir != filepath.Clean(dir) || dir == "." {
+			ctx.PropertyErrorf("default_public_source_dirs", "must be a directory below the package, such as \"proprietary\", not %q", dir)
+		}
+		// Make reads the directories as one space-separated list.
+		if strings.ContainsFunc(dir, unicode.IsSpace) {
+			ctx.PropertyErrorf("default_public_source_dirs", "must not contain white space: %q", dir)
+		}
+	}
 }
 
 type packageModule struct {
@@ -84,14 +125,15 @@ func (p *packageModule) GenerateBuildActions(ctx blueprint.ModuleContext) {
 			PrimaryLicenses: primaryLicenses,
 		},
 	})
-	ctx.SetProvider(PackageFilesInfoProvider, packageFilesInfo(ctx))
+	ctx.SetProvider(PackageFilesInfoProvider, packageFilesInfo(ctx, p.publicSourceProperties))
+	p.publicSourceProperties.checkDirs(ctx)
 	writePackageComplianceRecord(ctx, primaryLicenses)
 	ctx.FreeModuleAfterGenerateBuildActions()
 }
 
 // packageFilesInfo returns the licenses and the public source that the package declares for its
 // files.
-func packageFilesInfo(ctx blueprint.ModuleContext) PackageFilesInfo {
+func packageFilesInfo(ctx blueprint.ModuleContext, publicSource packagePublicSourceProperties) PackageFilesInfo {
 	var info PackageFilesInfo
 	var licenses []LicenseInfo
 	ctx.VisitDirectDepsProxy(func(dep blueprint.ModuleProxy) {
@@ -105,6 +147,7 @@ func packageFilesInfo(ctx blueprint.ModuleContext) PackageFilesInfo {
 	info.License = mergeLicenseInfos(licenses)
 	if source, ok := publicSourceDependency(ctx, "default_public_source"); ok {
 		info.DefaultPublicSource = &source
+		info.DefaultPublicSourceDirs = publicSource.Default_public_source_dirs
 		if len(info.License.EffectiveLicenseKinds) == 0 {
 			ctx.PropertyErrorf("default_public_source", "needs default_applicable_licenses for the files it covers")
 		}

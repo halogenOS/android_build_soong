@@ -24,9 +24,10 @@ import (
 //
 // A public_source module declares the copy once. A prebuilt module names the copy of its file with
 // its public_source property, a package names the copy of all its other prebuilt files and those of
-// the directories below it with its default_public_source property, and a public_source_file module
-// names the copy of one file of the source tree that no module installs, such as a file copied by
-// PRODUCT_COPY_FILES or a radio file.
+// the directories below it with its default_public_source property, limited to its
+// default_public_source_dirs where set, and a public_source_file module names the copy of one file
+// of the source tree that no module installs, such as a file copied by PRODUCT_COPY_FILES or a radio
+// file.
 
 func init() {
 	RegisterPublicSourceBuildComponents(InitRegistrationContext)
@@ -573,12 +574,15 @@ func modulePublicSourceFiles(ctx *moduleContext) (PublicSourceInfo, []installedP
 		return source, []installedPublicSourceFile{{PublicSourceFile: file, installed: prebuilts[0].installed}}
 	}
 
-	packageDir, _ := closestPackageDir(ctx.Config(), ctx.ModuleDir())
+	pkg, packageDir, _ := closestPackage(ctx.Config(), ctx.ModuleDir())
 	files := make([]installedPublicSourceFile, 0, len(prebuilts))
 	for _, prebuilt := range prebuilts {
 		path, inPackage := pathInPackage(packageDir, prebuilt.src.String())
 		if !inPackage {
 			ctx.ModuleErrorf("prebuilt file %s is outside the package of its default_public_source", prebuilt.src)
+			continue
+		}
+		if !pkg.publicSource.covers(path) {
 			continue
 		}
 		files = append(files, installedPublicSourceFile{
@@ -630,7 +634,7 @@ func closestPackageDefaultPublicSource(config Config, dir string) *string {
 	if !ok {
 		return nil
 	}
-	return pkg.defaultPublicSource
+	return pkg.publicSource.Default_public_source
 }
 
 // closestPackage returns the closest package at or above dir, and its directory.

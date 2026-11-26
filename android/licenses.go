@@ -85,11 +85,11 @@ func setPrimaryLicensesProperty(module Module, name string, licensesProperty *[]
 	module.base().primaryLicensesProperty = newApplicableLicensesProperty(name, licensesProperty)
 }
 
-// Storage blob for a package's default_applicable_licenses and default_public_source mapped by
-// package directory.
+// Storage blob for a package's default_applicable_licenses and default_public_source properties
+// mapped by package directory.
 type licensesContainer struct {
-	licenses            []string
-	defaultPublicSource *string
+	licenses     []string
+	publicSource packagePublicSourceProperties
 }
 
 func (r licensesContainer) getLicenses() []string {
@@ -129,16 +129,16 @@ func licensesPackageMapper(ctx BottomUpMutatorContext) {
 	licenses := getLicenses(ctx, p)
 
 	dir := ctx.ModuleDir()
-	c := makeLicensesContainer(licenses, p.publicSourceProperties.Default_public_source)
+	c := makeLicensesContainer(licenses, p.publicSourceProperties)
 	moduleToPackageDefaultLicensesMap(ctx.Config()).Store(dir, c)
 }
 
 // Copies the default_applicable_licenses property values for mapping by package directory.
-func makeLicensesContainer(propVals []string, defaultPublicSource *string) licensesContainer {
+func makeLicensesContainer(propVals []string, publicSource packagePublicSourceProperties) licensesContainer {
 	licenses := make([]string, 0, len(propVals))
 	licenses = append(licenses, propVals...)
 
-	return licensesContainer{licenses, defaultPublicSource}
+	return licensesContainer{licenses, publicSource}
 }
 
 // Gathers the applicable licenses into dependency references after defaults expansion.
