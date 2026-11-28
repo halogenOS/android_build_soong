@@ -136,6 +136,21 @@ type VariationTransitionMutator interface {
 	Mutate(ctx BottomUpMutatorContext, variation string)
 }
 
+// OnDemandOnlyVariationTransitionMutator is a VariationTransitionMutator with supported variations
+// that are created only when a dependency requests one of them, also when all other variants are
+// created up front. See blueprint.OnDemandOnlyTransitionMutator.
+type OnDemandOnlyVariationTransitionMutator interface {
+	VariationTransitionMutator
+	SplitOnlyOnDemand(ctx BaseModuleContext) []string
+}
+
+// onDemandOnlyAndroidTransitionMutator is a copy of blueprint.OnDemandOnlyTransitionMutator with
+// the context argument types changed like those of androidTransitionMutator.
+type onDemandOnlyAndroidTransitionMutator interface {
+	androidTransitionMutator
+	SplitOnlyOnDemand(ctx BaseModuleContext) []blueprint.TransitionInfo
+}
+
 type IncomingTransitionContext interface {
 	ArchModuleContext
 	ModuleProviderContext
@@ -221,6 +236,19 @@ func (a *androidTransitionMutatorAdapter) SplitOnDemand(ctx blueprint.BaseModule
 	return a.mutator.SplitOnDemand(moduleContext)
 }
 
+func (a *androidTransitionMutatorAdapter) SplitOnlyOnDemand(ctx blueprint.BaseModuleContext) []blueprint.TransitionInfo {
+	m, ok := a.mutator.(onDemandOnlyAndroidTransitionMutator)
+	if !ok {
+		return nil
+	}
+	moduleContext := baseModuleContextPool.Get()
+	defer baseModuleContextPool.Put(moduleContext)
+	*moduleContext = ctx.Module().(Module).base().baseModuleContextFactory(ctx)
+	return m.SplitOnlyOnDemand(moduleContext)
+}
+
+var _ blueprint.OnDemandOnlyTransitionMutator = (*androidTransitionMutatorAdapter)(nil)
+
 func (a *androidTransitionMutatorAdapter) OutgoingTransition(bpctx blueprint.OutgoingTransitionContext,
 	sourceTransitionInfo blueprint.TransitionInfo) blueprint.TransitionInfo {
 	m := bpctx.Module().(Module)
@@ -281,11 +309,7 @@ type variationTransitionMutatorAdapter struct {
 }
 
 func (v variationTransitionMutatorAdapter) Split(ctx BaseModuleContext) []blueprint.TransitionInfo {
-	variations := v.m.Split(ctx)
-	transitionInfos := make([]blueprint.TransitionInfo, 0, len(variations))
-	for _, variation := range variations {
-		transitionInfos = append(transitionInfos, variationTransitionInfo{variation})
-	}
+	transitionInfos := variationTransitionInfos(v.m.Split(ctx))
 	if ctx.Module().SplitAllVariants() {
 		transitionInfos = append(transitionInfos, v.SplitOnDemand(ctx)...)
 	}
@@ -293,13 +317,18 @@ func (v variationTransitionMutatorAdapter) Split(ctx BaseModuleContext) []bluepr
 }
 
 func (v variationTransitionMutatorAdapter) SplitOnDemand(ctx BaseModuleContext) []blueprint.TransitionInfo {
-	variations := v.m.SplitOnDemand(ctx)
-	transitionInfos := make([]blueprint.TransitionInfo, 0, len(variations))
-	for _, variation := range variations {
-		transitionInfos = append(transitionInfos, variationTransitionInfo{variation})
-	}
-	return transitionInfos
+	return variationTransitionInfos(v.m.SplitOnDemand(ctx))
 }
+
+func (v variationTransitionMutatorAdapter) SplitOnlyOnDemand(ctx BaseModuleContext) []blueprint.TransitionInfo {
+	m, ok := v.m.(OnDemandOnlyVariationTransitionMutator)
+	if !ok {
+		return nil
+	}
+	return variationTransitionInfos(m.SplitOnlyOnDemand(ctx))
+}
+
+var _ onDemandOnlyAndroidTransitionMutator = variationTransitionMutatorAdapter{}
 
 func (v variationTransitionMutatorAdapter) OutgoingTransition(ctx OutgoingTransitionContext,
 	sourceTransitionInfo blueprint.TransitionInfo) blueprint.TransitionInfo {
@@ -334,6 +363,15 @@ type variationTransitionInfo struct {
 
 func (v variationTransitionInfo) Variation() string {
 	return v.variation
+}
+
+// variationTransitionInfos wraps each variation in a variationTransitionInfo.
+func variationTransitionInfos(variations []string) []blueprint.TransitionInfo {
+	transitionInfos := make([]blueprint.TransitionInfo, 0, len(variations))
+	for _, variation := range variations {
+		transitionInfos = append(transitionInfos, variationTransitionInfo{variation})
+	}
+	return transitionInfos
 }
 
 // genericTransitionMutatorAdapter wraps a TransitionMutator to convert it to an androidTransitionMutator

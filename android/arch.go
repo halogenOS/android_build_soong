@@ -423,7 +423,8 @@ type osTransitionMutator struct{}
 
 // @auto-generate: gob
 type allOsInfo struct {
-	Os         map[string]OsType
+	Os map[string]OsType
+	// Variations are the variations that Split and SplitOnDemand give, in their order.
 	Variations []string
 }
 
@@ -454,13 +455,15 @@ func moduleOSList(ctx ConfigContext, base *ModuleBase) []OsType {
 	return moduleOSList
 }
 
-func (o *osTransitionMutator) split(ctx BaseModuleContext) ([]string, *allOsInfo) {
+// split gives the os variations of a module: those that Split and SplitOnDemand give, and those
+// whose variants exist only for the modules that a dependency requests them for.
+func (o *osTransitionMutator) split(ctx BaseModuleContext) (upFront, onlyOnDemand []string, osInfo *allOsInfo) {
 	module := ctx.Module()
 	base := module.base()
 
 	// Nothing to do for modules that are not architecture specific (e.g. a genrule).
 	if !base.ArchSpecific() {
-		return []string{""}, nil
+		return []string{""}, nil, nil
 	}
 
 	moduleOSList := moduleOSList(ctx, base)
@@ -468,23 +471,26 @@ func (o *osTransitionMutator) split(ctx BaseModuleContext) ([]string, *allOsInfo
 	// If there are no supported OSes then disable the module.
 	if len(moduleOSList) == 0 {
 		base.Disable()
-		return []string{""}, nil
+		return []string{""}, nil, nil
 	}
 
 	// Convert the list of supported OsTypes to the variation names.
-	osNames := make([]string, len(moduleOSList))
 	osMapping := make(map[string]OsType, len(moduleOSList))
-	for i, os := range moduleOSList {
-		osNames[i] = os.String()
-		osMapping[osNames[i]] = os
+	for _, os := range moduleOSList {
+		osMapping[os.String()] = os
+		if ctx.Config().CompileTargets().CreatedOnlyOnDemand(os) {
+			onlyOnDemand = append(onlyOnDemand, os.String())
+		} else {
+			upFront = append(upFront, os.String())
+		}
 	}
 
-	allOsInfo := &allOsInfo{
+	osInfo = &allOsInfo{
 		Os:         osMapping,
-		Variations: osNames,
+		Variations: upFront,
 	}
 
-	return osNames, allOsInfo
+	return upFront, onlyOnDemand, osInfo
 }
 
 var splitAllAllowlist = []string{
@@ -578,25 +584,32 @@ func (o *osTransitionMutator) splitAll(ctx BaseModuleContext) bool {
 }
 
 func (o *osTransitionMutator) Split(ctx BaseModuleContext) []string {
-	allSplits, osInfo := o.split(ctx)
+	upFront, _, osInfo := o.split(ctx)
 	if osInfo != nil {
 		SetProvider(ctx, allOsProvider, osInfo)
 	}
 	if o.splitAll(ctx) {
-		return allSplits
+		return upFront
 	} else {
-		return allSplits[0:1]
+		return upFront[0:1]
 	}
 }
 
 func (o *osTransitionMutator) SplitOnDemand(ctx BaseModuleContext) []string {
-	allSplits, _ := o.split(ctx)
-	if len(allSplits) <= 1 || o.splitAll(ctx) {
+	upFront, _, _ := o.split(ctx)
+	if len(upFront) <= 1 || o.splitAll(ctx) {
 		return nil
 	} else {
-		return allSplits[1:]
+		return upFront[1:]
 	}
 }
+
+func (o *osTransitionMutator) SplitOnlyOnDemand(ctx BaseModuleContext) []string {
+	_, onlyOnDemand, _ := o.split(ctx)
+	return onlyOnDemand
+}
+
+var _ OnDemandOnlyVariationTransitionMutator = (*osTransitionMutator)(nil)
 
 func (o *osTransitionMutator) OutgoingTransition(ctx OutgoingTransitionContext, sourceVariation string) string {
 	return sourceVariation

@@ -136,6 +136,7 @@ func modifyTestConfigToSupportArchMutator(testConfig Config) {
 
 	targets.BuildOSTarget = targets.Targets[config.BuildOS][0]
 	targets.BuildOSCommonTarget = getCommonTargets(targets.Targets[config.BuildOS])[0]
+	targets.setHostMuslTarget()
 	targets.AndroidCommonTarget = getCommonTargets(targets.Targets[Android])[0]
 	targets.AndroidFirstDeviceTarget = FirstTarget(targets.Targets[Android], "lib64", "lib32")[0]
 	config.TestProductVariables.DeviceArch = proptools.StringPtr("arm64")
@@ -163,6 +164,7 @@ func ModifyTestConfigForMusl(config Config) {
 
 	targets.BuildOSTarget = targets.Targets[config.BuildOS][0]
 	targets.BuildOSCommonTarget = getCommonTargets(targets.Targets[config.BuildOS])[0]
+	targets.setHostMuslTarget()
 }
 
 func modifyTestConfigForMuslArm64HostCross(config Config) {

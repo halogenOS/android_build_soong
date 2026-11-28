@@ -15,6 +15,13 @@ type CompileTargets struct {
 	AndroidFirstDeviceTarget Target // the first Target for modules for the Android device
 	AndroidLFITarget         Target
 
+	// HostMuslTarget is the linux_musl Target for the build machine's primary architecture, for
+	// host programs that link statically against musl.
+	HostMuslTarget Target
+	// hostMuslOnlyOnDemand is set on a glibc build machine, where the linux_musl variants exist
+	// only for the modules that a dependency requests them for.
+	hostMuslOnlyOnDemand bool
+
 	// deviceSideTargets are the Android targets of the device-side images, for the device's CPU, or
 	// nil where these are the same as Targets[Android], the targets of the system-side images.
 	deviceSideTargets []Target
@@ -31,6 +38,29 @@ type CompileTargets struct {
 // reads they were computed from.
 func (c Config) CompileTargets() *CompileTargets {
 	return c.compileTargets.readBy(c)
+}
+
+// CreatedOnlyOnDemand reports whether the variants of os exist only for the modules that a
+// dependency requests them for: linux_musl on a glibc build machine.
+func (t *CompileTargets) CreatedOnlyOnDemand(os OsType) bool {
+	return t.hostMuslOnlyOnDemand && os == LinuxMusl
+}
+
+// setHostMuslTarget sets HostMuslTarget from the linux_musl targets. A glibc build machine has none,
+// and gets one of the architecture of BuildOSTarget.
+func (t *CompileTargets) setHostMuslTarget() {
+	t.hostMuslOnlyOnDemand = t.BuildOSTarget.Os == Linux
+	if t.hostMuslOnlyOnDemand {
+		muslTarget := t.BuildOSTarget
+		muslTarget.Os = LinuxMusl
+		// A cross target stays out of Make and out of the host install directory, which hold the
+		// programs of the glibc host targets.
+		muslTarget.HostCross = true
+		t.Targets[LinuxMusl] = []Target{muslTarget}
+	}
+	if muslTargets := t.Targets[LinuxMusl]; len(muslTargets) > 0 {
+		t.HostMuslTarget = muslTargets[0]
+	}
 }
 
 // computeCompileTargets computes the targets that the build compiles for from c.
@@ -82,6 +112,7 @@ func computeCompileTargets(c Config) (*CompileTargets, error) {
 	// Compilation targets for host tools.
 	compileTargets.BuildOSTarget = targets[buildOS][0]
 	compileTargets.BuildOSCommonTarget = getCommonTargets(targets[buildOS])[0]
+	compileTargets.setHostMuslTarget()
 
 	// Compilation targets for Android.
 	if len(targets[Android]) > 0 {
