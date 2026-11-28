@@ -15,6 +15,9 @@
 package rust
 
 import (
+	"path/filepath"
+
+	"android/soong/android"
 	"android/soong/rust/config"
 )
 
@@ -47,5 +50,25 @@ func (c *clippy) flags(ctx ModuleContext, flags Flags, deps PathDeps) (Flags, Pa
 
 	flags.Clippy = dirEnabled && !envDisable
 	flags.ClippyFlags = append(flags.ClippyFlags, lints)
+	if flags.Clippy {
+		flags.ClippyConfig = clippyConfigFile(ctx)
+	}
 	return flags, deps
+}
+
+// clippyConfigFile returns the configuration file clippy-driver reads for the module: the first
+// .clippy.toml or clippy.toml in the module directory or the nearest directory above it, the
+// order in which clippy-driver looks for it. clippy-driver lists the file in its depfile, so the
+// clippy rule declares it as an input.
+func clippyConfigFile(ctx ModuleContext) android.OptionalPath {
+	for dir := ctx.ModuleDir(); ; dir = filepath.Dir(dir) {
+		for _, name := range []string{".clippy.toml", "clippy.toml"} {
+			if file := android.ExistentPathForSource(ctx, dir, name); file.Valid() {
+				return file
+			}
+		}
+		if dir == "." {
+			return android.OptionalPath{}
+		}
+	}
 }

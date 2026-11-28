@@ -15,6 +15,7 @@
 package rust
 
 import (
+	"maps"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -565,12 +566,26 @@ func transformSrctoCrate(ctx android.ModuleContext, main android.Path, deps Path
 			"soongSrcsFile": soongDepsFile.String(),
 		}
 		if flags.Clippy {
+			clippyImplicits := implicits
+			if flags.ClippyConfig.Valid() {
+				// clippy-driver reads the configuration file and lists it in its depfile.
+				// CLIPPY_CONF_DIR points it at the directory of the file declared here.
+				clippyConfig := flags.ClippyConfig.Path()
+				clippyEnvVars := maps.Clone(envVars)
+				clippyEnvVars["CLIPPY_CONF_DIR"] = filepath.Dir(clippyConfig.String())
+				clippyDepsFile := android.PathForModuleOut(ctx, outputFile.Base()+".clippy_deps")
+				clippyInputs := append(slices.Clone(srcInputs), clippyConfig)
+				android.WriteFileRule(ctx, clippyDepsFile, strings.Join(clippyInputs.Strings(), "\n"))
+				clippyImplicits = append(slices.Clone(implicits), clippyConfig, clippyDepsFile)
+				args["envVars"] = rustStringifyEnvVars(clippyEnvVars)
+				args["soongSrcsFile"] = clippyDepsFile.String()
+			}
 			ctx.Build(pctx, android.BuildParams{
 				Rule:        clippyJsonDriver,
 				Description: "clippy check json " + main.Rel(),
 				Output:      checkJsonFile,
 				Inputs:      inputs,
-				Implicits:   implicits,
+				Implicits:   clippyImplicits,
 				Args:        args,
 			})
 			ctx.Phony("rustClippyJson", checkJsonFile)
@@ -581,7 +596,7 @@ func transformSrctoCrate(ctx android.ModuleContext, main android.Path, deps Path
 				Output:          clippyFile,
 				ImplicitOutputs: nil,
 				Inputs:          inputs,
-				Implicits:       implicits,
+				Implicits:       clippyImplicits,
 				OrderOnly:       orderOnly,
 				Args:            args,
 			})

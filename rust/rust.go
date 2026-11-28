@@ -114,6 +114,7 @@ type Flags struct {
 	LinkFlags         cc_config.FlagsWithDeps // Flags that apply to linker
 	LinkerScriptFlags []string                // Flags that should be visible to the android linker script
 	ClippyFlags       []string                // Flags that apply to clippy-driver, during the linting
+	ClippyConfig      android.OptionalPath    // Configuration file clippy-driver reads, if any
 	RustdocFlags      []string                // Flags that apply to rustdoc
 	Toolchain         config.Toolchain
 	Coverage          bool
