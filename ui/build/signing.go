@@ -61,13 +61,6 @@ func BuildSigningRun(ctx Context, config Config) {
 	loadRegularKatiSuffix(ctx, config)
 	writeCombinedBuildNinjaFile(ctx, config, variables)
 
-	// siso continues from the state of the regular build, and runs into the
-	// signed directory the steps that refer to the signing variables and the
-	// steps that read their outputs. Every other step that the goals need has
-	// to be current in the regular build. The goals in the product
-	// configuration of the regular build do not apply. siso sets the date to
-	// the newest modification time of the files that those steps read and
-	// that none of them writes, so a run on unchanged files runs no step.
 	args := []string{
 		deltaVariablesArg(variables),
 		deltaInputTimeArg(),
