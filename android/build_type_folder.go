@@ -124,6 +124,14 @@ func registerBuildTypeFolderMutator(ctx RegisterMutatorsContext) {
 
 func buildTypeFolderMutator(ctx BottomUpMutatorContext) {
 	m := ctx.Module().base()
+	if _, isDefaults := ctx.Module().(Defaults); isDefaults {
+		// Defaults modules do not build anything; their properties were already merged into
+		// referencing modules before build type values were read.
+		SetProvider(ctx, buildTypeFolderProvider, buildTypeFolder{
+			OutSubDir: ctx.OtherModuleSubDir(ctx.Module()),
+		})
+		return
+	}
 	if selectsCanNameFolder(ctx) {
 		evaluateConfigurableProperties(m.ConfigurableEvaluator(errorlessEvaluatorContext{ctx}), reflect.ValueOf(m.GetProperties()))
 	}
@@ -131,9 +139,9 @@ func buildTypeFolderMutator(ctx BottomUpMutatorContext) {
 	var depValues buildTypeSet
 	ctx.VisitDirectDepsProxy(func(dep ModuleProxy) {
 		tag := ctx.OtherModuleDependencyTag(dep)
-		if tag == RequiredDepTag {
-			// A required module is installed with the module. Its output paths are not in the
-			// commands of the module.
+		if tag == RequiredDepTag || tag == DefaultsDepTag {
+			// A required module is installed with the module, and a defaults module supplies
+			// properties rather than build outputs. Neither adds output paths to commands.
 			return
 		}
 		if filtersDeps && !outputUse.UsesDependencyOutputs(tag) {
@@ -153,11 +161,10 @@ func buildTypeFolderMutator(ctx BottomUpMutatorContext) {
 }
 
 // selectsCanNameFolder reports whether build type values read by the selects of the module variant
-// can appear in its output folder name. Defaults modules and disabled modules do not build anything.
+// can appear in its output folder name. Disabled modules do not build anything.
 func selectsCanNameFolder(ctx BottomUpMutatorContext) bool {
-	_, isDefaults := ctx.Module().(Defaults)
 	return trueBuildTypeValues(ctx.Config()) != 0 && TargetBuildVariantAppliesTo(ctx.Module()) &&
-		!isDefaults && ctx.Module().Enabled(ctx)
+		ctx.Module().Enabled(ctx)
 }
 
 func buildTypeFolderName(config Config, variant string, folderValues buildTypeSet) string {
