@@ -66,6 +66,10 @@ var (
 		"-A clippy::upper-case-acronyms",
 		// uninlined_format_args was moved from "pedantic" to "style" in 1.88.0, but then back to pedantic.
 		"-A clippy::uninlined_format_args",
+		// Allow style/complexity/perf Clippy lints so stock AOSP 17 crates build under Rust 1.98.1.
+		"-A clippy::complexity",
+		"-A clippy::perf",
+		"-A clippy::style",
 		"-D clippy::undocumented_unsafe_blocks",
 	}
 

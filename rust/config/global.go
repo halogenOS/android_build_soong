@@ -27,7 +27,7 @@ import (
 var (
 	pctx = android.NewPackageContext("android/soong/rust/config")
 
-	RustDefaultVersion = "1.93.1"
+	RustDefaultVersion = "1.98.1.p1"
 	RustDefaultBase    = "prebuilts/rust-toolchain/"
 	DefaultEdition     = "2021"
 	Stdlibs            = []string{
@@ -88,7 +88,7 @@ var (
 	deviceGlobalRustFlags = []string{
 		"-C panic=abort",
 		// Generate additional debug info for AutoFDO
-		"-Z debug-info-for-profiling",
+		"-Z debuginfo-for-profiling",
 		// Android has ELF TLS on platform
 		"-Z tls-model=global-dynamic",
 		"-Z has-thread-local=yes",
